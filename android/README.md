@@ -52,8 +52,21 @@ MT 管理器可以查看酒馆文件、修改配置、备份和迁移用户数�
 | 停止酒馆 | 在启动酒馆的 Termux 窗口按额外按键栏的 CTRL，再按 C |
 | 更新酒馆并启动 | 停止后输入 `更新` |
 | 重新检查和安装依赖 | 停止后输入 `修复` |
+| 调整或恢复内存上限 | 停止后输入 `扩容` |
 | 再看 MT 设置引导 | 停止后输入 `启动 引导` |
 | 查看命令 | 输入 `启动 帮助` |
+
+## 可选功能，调整酒馆内存上限
+
+正常使用时保留默认值即可。出现 `JavaScript heap out of memory` 时，可以调整 [Node.js 老生代内存上限](https://nodejs.org/api/cli.html#--max-old-space-sizesize-in-mib)。它不会增加手机物理内存、存储空间或模型上下文长度。
+
+1. 在运行酒馆的 Termux 窗口按 Ctrl+C，再输入 `扩容`。
+2. 查看系统总内存和当前设置。输入一个编号，1、2、3、4 分别对应 2048、4096、8192、16384 MiB，0 恢复默认。直接回车取消。请为安卓和其他应用留出足够空间。32 位只支持 2048 MiB 档和默认值，达到或超过总内存的档位会被拒绝。
+3. 核对新设置，输入 `y` 确认，然后输入 `启动`。启动时会显示所选上限。
+
+菜单改编自 [expand 内存工具](https://github.com/akari-taomini/expand/blob/4f344b1f5f64bdd01efa7c9ea0b89fcabf154cad/tavern-memory.cjs)，直接随启动器安装，可离线设置。因为本启动器直接运行 Node.js，设置保存在本机 `.git/tao-memory-mib`，不修改 `start.sh`。更新酒馆时保留，单独迁移 `data` 后需在新机重新设置。
+
+若之前用手动别名把「启动」指向旧版 `tao`，输入 `command 启动` 可直接运行新版命令。旧启动器用户请先按本页开头的步骤升级启动器，单独输入「更新」只更新酒馆。
 
 ## 遇到问题
 
@@ -70,7 +83,7 @@ MT 管理器可以查看酒馆文件、修改配置、备份和迁移用户数�
 
 [查看完整脚本](./tao.sh) · [SillyTavern 官方安卓文档](https://docs.sillytavern.app/installation/android-%28termux%29/)
 
-- 在 Termux 的 `$PREFIX/bin` 下保存 `启动`、`更新`、`修复` 三个命令，检查 Git、Node.js、npm 和 32 位 ARM 所需的 esbuild。无需 root 或共享存储权限。
+- 在 Termux 的 `$PREFIX/bin` 下保存 `启动`、`更新`、`修复`、`扩容` 四个命令，检查 Git、Node.js、npm 和 32 位 ARM 所需的 esbuild。无需 root 或共享存储权限。
 - 从 [官方 release 分支](https://github.com/SillyTavern/SillyTavern/tree/release) 安装至 `~/SillyTavern`。首次下载成功后才移入目标目录。仅监听本机，启动时指定 8000 端口。
 - 依赖按官方启动脚本的选项安装。普通启动时，若依赖清单与 Node.js 版本未变且基础依赖仍在，会跳过 npm 安装。
 - 更新仅允许快进合并，检测到已跟踪文件有本地修改时停止。不会强制重置、自动改写 shell 启动文件或安装第三方插件。重新执行安装命令可以更新启动器。

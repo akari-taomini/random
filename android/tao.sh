@@ -7,11 +7,12 @@ say() { printf '\n🍑 %s\n' "$*"; }
 fail() { printf '\n[已停止] %s\n' "$*" >&2; exit 1; }
 usage() {
     printf '%s\n' '启动    打开酒馆' '更新    更新官方稳定版并启动' \
-        '修复    重新检查安装依赖并启动' '启动 引导    启动并重看 MT 授权步骤' 'Ctrl+C  在酒馆所在的终端停止服务'
+        '修复    重新检查安装依赖并启动' '扩容    选择或恢复酒馆内存上限' '启动 引导    启动并重看 MT 授权步骤' 'Ctrl+C  在酒馆所在的终端停止服务'
 }
 case ${0##*/} in
     更新) mode=update ;;
     修复) mode=repair ;;
+    扩容) mode=memory ;;
     *) mode=start ;;
 esac
 case ${1:-} in
@@ -40,7 +41,11 @@ trap cleanup EXIT
 trap 'fail "第 $LINENO 行执行失败，请查看上方报错。"' ERR
 command -v flock >/dev/null || fail '请先运行 pkg install util-linux 后重试。'
 exec 9>>"$HOME/.tao-st.lock"
-flock -n 9 || fail '已有安装或酒馆正在运行。请打开 http://127.0.0.1:8000 或回原窗口查看。'
+if [[ $mode == memory ]]; then
+    flock -n 9 || fail '请先在运行酒馆的窗口按 Ctrl+C 停止酒馆，再输入「扩容」。'
+else
+    flock -n 9 || fail '已有安装或酒馆正在运行。请打开 http://127.0.0.1:8000 或回原窗口查看。'
+fi
 
 # Only manage a checkout that this installer created.
 managed() {
@@ -60,7 +65,7 @@ if [[ ! "$script" -ef "$launcher" ]]; then
         [[ -f "$launcher" && ! -L "$launcher" ]] && grep -Fxq '# tao-st | 桃mini · 安卓酒馆' "$launcher" ||
             fail '已有同名命令「启动」，已停止以免覆盖。'
     fi
-    for name in 更新 修复; do
+    for name in 更新 修复 扩容; do
         target="$PREFIX/bin/$name"
         if [[ -e "$target" || -L "$target" ]]; then
             [[ -L "$target" && $(readlink -- "$target") == 启动 ]] ||
@@ -72,11 +77,91 @@ if [[ ! "$script" -ef "$launcher" ]]; then
     chmod 700 "$temp_bin"
     mv -fT -- "$temp_bin" "$launcher"
     temp_bin=''
-    for name in 更新 修复; do
+    for name in 更新 修复 扩容; do
         target="$PREFIX/bin/$name"
         if [[ ! -L "$target" ]]; then ln -sT -- 启动 "$target"; fi
     done
     say '快捷命令已就绪。下次打开酒馆或下载中断后，输入「启动」回车即可。'
+fi
+
+# Adapted offline from akari-taomini/expand/tavern-memory.cjs (4f344b1).
+# Keep the selected limit out of the upstream working tree. Never source it.
+memory_file="$app/.git/tao-memory-mib"
+if [[ $mode == memory ]]; then
+    command -v node >/dev/null || fail '请先用「启动」装好 Node.js。'
+    exec node --input-type=commonjs -e "$(cat <<'MEMORY_JS'
+'use strict';
+
+// No packages required. Run with the Node.js already used by SillyTavern.
+const fs = require('node:fs');
+const os = require('node:os');
+const crypto = require('node:crypto');
+const readline = require('node:readline');
+
+const palette = { title: '1;35', info: '36', success: '1;32', warning: '1;33', error: '1;31', strong: '1;37', muted: '90' };
+function color(kind, text, stream = process.stdout) {
+  if (!stream.isTTY || process.env.NO_COLOR !== undefined || process.env.TERM === 'dumb') return text;
+  return `\x1b[${palette[kind]}m${text}\x1b[0m`;
+}
+function section(text) { console.log(`\n${color('title', `── ${text} ──`)}`); }
+
+function fail(message) { throw new Error(message); }
+async function configure(){
+  const file=process.argv[1];
+  const sizes=['0','2048','4096','8192','16384'];
+  const total=Math.floor(os.totalmem()/1048576);
+  const wide=['x64','arm64','ppc64','s390x','riscv64','loong64'].includes(process.arch);
+  const label=s=>s==='0'?'Node.js 默认值':s+' MiB';
+  let old='0';
+  if(fs.existsSync(file)){
+    const info=fs.lstatSync(file);
+    if(!info.isFile() || info.size>32) fail('设置文件异常，请检查 '+file);
+    old=fs.readFileSync(file,'utf8').trim();
+  }
+  section('酒馆内存上限设置');
+  console.log('当前设置：'+(sizes.includes(old)?label(old):'无效，启动时使用默认值'));
+  console.log('Node.js 架构：'+process.arch+'    系统总内存：'+total+' MiB');
+  console.log(color('warning','只调整 Node.js 老生代内存上限。请给安卓系统和其他应用留出余量。'));
+  console.log(color('info','  [0]  恢复默认'));
+    console.log([
+      color('success', '  [1]   2048 MiB'),
+      color('info',    '  [2]   4096 MiB'),
+      color('warning', '  [3]   8192 MiB'),
+      color('title',   '  [4]  16384 MiB'),
+    ].join('\n'));
+  const rl=readline.createInterface({input:process.stdin,output:process.stdout});
+  const lines=rl[Symbol.asyncIterator]();
+  async function ask(q){
+    process.stdout.write(q);
+    const {done,value}=await lines.next();
+    return done?'':value.trim();
+  }
+  try {
+    const choice=await ask('输入编号 0–4，直接回车取消：');
+    if(!choice) return console.log('已取消。');
+    if(!/^[0-4]$/.test(choice)) fail('请输入 0 至 4 的编号，设置未变。');
+    const size=sizes[Number(choice)];
+    if(size!=='0'){
+      if(!wide && +size>2048) fail('此架构只支持本工具的 2048 MiB 档。');
+      if(+size>=total) fail('所选上限达到或超过系统总内存，请选更小的档位。');
+      if(+size>total/2) console.log(color('warning','此档超过总内存的一半，可能增加应用被系统关闭的风险。'));
+    }
+    if(old===size) return console.log('已经是该设置。输入「启动」打开酒馆。');
+    console.log('新设置：'+label(size));
+    if((await ask('输入 y 确认，其他输入取消：')).toLowerCase()!=='y') return console.log('已取消，设置未变。');
+    if(size==='0'){
+      fs.unlinkSync(file);
+    }else{
+      const tmp=file+'.'+crypto.randomBytes(8).toString('hex');
+      fs.writeFileSync(tmp,size+'\n',{flag:'wx',mode:0o600});
+      try { fs.renameSync(tmp,file); } finally { fs.rmSync(tmp,{force:true}); }
+    }
+    console.log(color('success','已保存：'+label(size)+'。输入「启动」后生效。'));
+  } finally {rl.close()}
+}
+configure().catch(e=>{console.error(color('error',e.message,process.stderr));process.exitCode=1});
+MEMORY_JS
+)" "$memory_file"
 fi
 
 say '1/4  检查手机运行环境'
@@ -289,4 +374,15 @@ function waitForTavern(){
 waitForTavern();
 GUIDE_JS
 fi
-exec node server.js --listen=false --port=8000 --browserLaunchEnabled="$browser" --browserLaunchHostname=127.0.0.1
+memory_args=()
+if [[ -f "$memory_file" && ! -L "$memory_file" ]]; then
+    limit=''
+    IFS= read -r -n 6 limit < "$memory_file" || :
+    case "$limit" in
+        2048|4096|8192|16384)
+            memory_args=("--max-old-space-size=$limit")
+            say "酒馆内存上限（老生代）：$limit MiB" ;;
+        *) say '内存设置无效，使用默认值。可输入「扩容」重新设置。' ;;
+    esac
+fi
+exec node "${memory_args[@]}" server.js --listen=false --port=8000 --browserLaunchEnabled="$browser" --browserLaunchHostname=127.0.0.1

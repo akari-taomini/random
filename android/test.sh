@@ -17,6 +17,7 @@ echo '{"name":"express","version":"1.0.0"}' > express/package.json
 echo '{"name":"fake-st","version":"1.0.0","dependencies":{"express":"file:express"}}' > package.json
 cat > server.js <<'JS'
 const fs=require('node:fs')
+fs.appendFileSync(process.env.HOME+'/flags',JSON.stringify(process.execArgv)+'\n')
 fs.appendFileSync(process.env.HOME+'/started',process.argv.slice(2).join(' ')+'\n')
 if(process.env.HOLD) setTimeout(()=>{},30000)
 if(process.env.GUIDE) require('node:http').createServer((q,r)=>r.end('local fixture')).listen(8000,'127.0.0.1')
@@ -89,6 +90,9 @@ echo other > "$b/更新"
 expected=同名 reject bash "$script"
 grep other "$b/更新"; rm "$b/更新"
 [[ ! -e "$b/启动" ]]
+echo other > "$b/扩容"
+expected=同名 reject bash "$script"
+grep other "$b/扩容"; rm "$b/扩容"
 expected=升级失败 reject env FAIL_UPGRADE=1 bash "$script"
 [[ ! -e "$HOME/ready" && ! -e "$HOME/clones" ]]
 expected=libcrypto.so.4 reject env BROKEN_SSL=1 启动
@@ -112,7 +116,7 @@ mkdir "$app/data"; echo keep > "$app/data/myfile"
 echo test > "$app/config.yaml"
 # Simulate a user who installed before the command rename.
 mv "$b/启动" "$b/tao"
-rm "$b/更新" "$b/修复"
+rm "$b/更新" "$b/修复" "$b/扩容"
 before=$(wc -l < "$HOME/pkg")
 FAIL_NPM=1 FAIL_UPGRADE=1 bash "$script"
 [[ $(wc -l < "$HOME/pkg") == "$before" ]]
@@ -120,13 +124,23 @@ FAIL_NPM=1 FAIL_UPGRADE=1 bash "$script"
 grep keep "$app/data/myfile"
 grep test "$app/config.yaml"
 [[ $(wc -l < "$HOME/installs") == 2 ]]
+test -x "$b/扩容"
+mem="$app/.git/tao-memory-mib"
+printf '1\nn\n' | 扩容
+[[ ! -e $mem ]]
+printf '8\n' | expected=设置未变 reject 扩容
+printf '1\ny\n' | 扩容
+grep -qx '2048' "$mem"
+git -C "$app" diff --exit-code
 touch "$HOME/oldssl"
 修复
+tail -1 "$HOME/flags" | grep -Fq -- '--max-old-space-size=2048'
 [[ ! -e "$HOME/oldssl" ]]
 [[ $(wc -l < "$HOME/pkg") == $((before+1)) ]]
 [[ $(wc -l < "$HOME/installs") == 3 ]]
 echo hello > version; commit_fixture
 更新
+tail -1 "$HOME/flags" | grep -Fq -- '--max-old-space-size=2048'
 grep hello "$app/version"
 grep keep "$app/data/myfile"
 grep test "$app/config.yaml"
@@ -141,12 +155,16 @@ for n in {1..100}; do
 done
 [[ $(wc -l < "$HOME/started") == 5 ]]
 expected=正在运行 reject 启动
+expected=Ctrl+C reject 扩容
+tail -1 "$HOME/flags" | grep -Fq -- '--max-old-space-size=2048'
 kill "$pid"; wait "$pid" || :
 "$real_node" -e 'require("net").createServer().listen(8000,"127.0.0.1",()=>console.log("up"))' > "$root/port" &
 pid=$!
 for n in {1..30}; do grep -q up "$root/port" && break; sleep .1; done
 expected='端口 8000' reject 启动
 kill "$pid"; wait "$pid" || :
+printf '0\ny\n' | 扩容
+[[ ! -e $mem ]]
 # Simulate Android browser handoff and MT launching. No real app or storage grant.
 cat > "$b/termux-open-url" <<'EOF'
 #!/bin/bash
@@ -173,7 +191,8 @@ stop_guide(){ kill "$pid"; wait "$pid" || :; }
 touch "$app/.git/mt-guide-seen"
 start_guide
 curl -fsS "$url" > "$root/page"
-grep -q '打开 MT 管理器' "$root/page"
+tail -1 "$HOME/flags" | grep -Fxq '[]'
+grep -q '打开 MT 管理器'  "$root/page"
 grep -Fq 'href="https://mt.cc/download/" target="_blank" rel="noopener noreferrer"' "$root/page"
 grep -Fq 'href="http://127.0.0.1:8000/" id="go"' "$root/page"
 grep -Fq '怎么备份 data 和换机恢复' "$root/page"
