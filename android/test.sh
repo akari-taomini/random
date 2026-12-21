@@ -19,6 +19,7 @@ cat > server.js <<'JS'
 const fs=require('node:fs')
 fs.appendFileSync(process.env.HOME+'/started',process.argv.slice(2).join(' ')+'\n')
 if(process.env.HOLD) setTimeout(()=>{},30000)
+if(process.env.GUIDE) require('node:http').createServer((q,r)=>r.end('local fixture')).listen(8000,'127.0.0.1')
 JS
 commit_fixture() { git add . && git -c user.name=Test -c user.email=test@example.com commit -qm fixture; }
 commit_fixture
@@ -146,6 +147,49 @@ pid=$!
 for n in {1..30}; do grep -q up "$root/port" && break; sleep .1; done
 expected='端口 8000' reject 启动
 kill "$pid"; wait "$pid" || :
+# Simulate Android browser handoff and MT launching. No real app or storage grant.
+cat > "$b/termux-open-url" <<'EOF'
+#!/bin/bash
+echo "$1" > "$HOME/guide-url"
+EOF
+cat > "$b/am" <<'EOF'
+#!/bin/bash
+echo "$*" >> "$HOME/am-log"
+[[ ! -f "$HOME/no-mt" ]] || exit 1
+EOF
+chmod +x "$b"/{am,termux-open-url}
+start_guide(){
+  rm -f "$HOME/guide-url"
+  GUIDE=1 启动 "$@" > "$root/guide-log" 2>&1 &
+  pid=$!
+  for n in {1..150}; do [[ -s "$HOME/guide-url" ]] && break; sleep .1; done
+  [[ -s "$HOME/guide-url" ]] || { cat "$root/guide-log"; kill "$pid" || :; exit 1; }
+  url=$(cat "$HOME/guide-url")
+  [[ $url == http://127.0.0.1:*/* ]]
+  origin=${url%/*}
+}
+stop_guide(){ kill "$pid"; wait "$pid" || :; }
+start_guide
+curl -fsS "$url" > "$root/page"
+grep -q '打开 MT 管理器' "$root/page"
+[[ -f "$app/.git/mt-guide-seen" ]]
+[[ $(curl -s -w '%{http_code}' -o /dev/null -X POST "$url/mt") == 403 ]]
+[[ ! -e "$HOME/am-log" ]]
+post(){ curl -s -w '%{http_code}' -o /dev/null -H "Origin: $origin" -H 'X-Guide: 1' -X POST "$url/$1"; }
+[[ $(post mt) == 204 ]]
+grep -q 'android.intent.category.LAUNCHER -p bin.mt.plus' "$HOME/am-log"
+touch "$HOME/no-mt"
+[[ $(post mt) == 503 ]]
+[[ $(post done) == 204 ]]
+sleep .5
+if curl -fsS --max-time 1 "$url" >/dev/null 2>&1; then exit 1; fi
+curl -fsS http://127.0.0.1:8000/ | grep -q fixture
+stop_guide
+启动
+tail -1 "$HOME/started" | grep -q 'browserLaunchEnabled=true'
+start_guide 引导
+curl -fsS "$url" > "$root/page"
+stop_guide
 mv "$app" "$HOME/moved"
 ln -s "$HOME/moved" "$app"
 expected=已保留 reject 启动

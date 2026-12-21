@@ -2,7 +2,7 @@
 
 适合第一次在安卓手机上安装 SillyTavern 的人。手机本地运行，不用电脑。第一次安装需要能访问 GitHub、Termux 软件源和 npm。模型和 API 需要自己配置。
 
-## 安装或换用中文命令
+## 安装或升级启动器
 
 用过本脚本旧版的人，先按 Ctrl+C 停止酒馆，再执行下面的安装命令一次。已安装的酒馆会沿用原目录，旧快捷方式仍然保留。
 
@@ -15,7 +15,19 @@
 f=$(mktemp) && curl -fL --retry 2 https://raw.githubusercontent.com/akari-taomini/random/st/android/tao.sh -o "$f" && bash "$f"
 ```
 
-3. 等酒馆启动，浏览器会尝试自动打开。如果没有跳转，看到终端出现 `Go to` 后，手动打开 [手机本地酒馆](http://127.0.0.1:8000)。使用时保留 Termux 在后台运行。
+3. 首次启动成功后，浏览器会尝试打开「酒馆已就绪」。点 **进入酒馆** 就可以用。没有自动打开时，点 Termux 里「浏览器没有自动打开时」后面的链接，也可以直接打开 [手机本地酒馆](http://127.0.0.1:8000)。使用时让 Termux 留在后台。
+
+## 可选 · 用 MT 管理酒馆文件
+
+首次引导页里有 **打开 MT 管理器** 按钮。没有装 MT 可以跳过。如果系统拦截跳转或你使用的是共存版，请从桌面打开 MT。
+
+1. 在 MT 左上角点 ☰，再点侧栏右上角 ⋮，选「添加本地存储」。
+2. 在弹出的系统文件选择器里点 ☰ → Termux → **SillyTavern**。
+3. 点「使用此文件夹」或「选择」，再点「允许」。切回浏览器，点「进入酒馆」。
+
+只选酒馆文件夹就够了。授权后，MT 可以读写该目录中的聊天记录、配置和密钥。安卓要求由 MT 发起目录选择并由你确认。安装脚本不会申请手机共享存储权限、替你授权或复制文件到公共目录。
+
+引导页只监听本机临时端口，点「进入酒馆」后关闭，最迟 15 分钟自动退出。引导页关闭不影响酒馆。日常启动直接打开酒馆。
 
 ## 第二次怎么开
 
@@ -26,9 +38,12 @@ f=$(mktemp) && curl -fL --retry 2 https://raw.githubusercontent.com/akari-taomin
 | 停止酒馆 | 在启动酒馆的 Termux 窗口按额外按键栏的 CTRL，再按 C |
 | 更新酒馆并启动 | 停止后输入 `更新` |
 | 重新检查和安装依赖 | 停止后输入 `修复` |
+| 再看 MT 设置引导 | 停止后输入 `启动 引导` |
 | 查看命令 | 输入 `启动 帮助` |
 
 ## 遇到问题
+
+- **之前手工加过中文别名**　如果 `启动 引导` 显示旧版帮助，停止后输入 `command 启动 引导`，可跳过旧别名。
 
 - **出现 `libcrypto.so.4` 或 `CANNOT LINK EXECUTABLE`**　在 Termux 执行 `pkg upgrade -y -o Dpkg::Options::=--force-confold`。若连 `pkg` 都因 curl 缺库无法运行，在默认 apt 环境下试 `apt update && apt full-upgrade`。升级完成后重新粘贴上面的安装命令。
 - **一开始 curl 就报错**　确认 Termux 可以访问 raw.githubusercontent.com，再粘贴整行安装命令。若提示找不到 curl，先执行 `apt update && apt full-upgrade && apt install curl`。
@@ -47,4 +62,4 @@ f=$(mktemp) && curl -fL --retry 2 https://raw.githubusercontent.com/akari-taomin
 - 更新仅允许快进合并，检测到已跟踪文件有本地修改时停止。不会强制重置、自动改写 shell 启动文件或安装第三方插件。重新执行安装命令可以更新启动器。
 - **卸载 Termux 或清除其应用数据会丢失本地酒馆。** 操作前请把 `~/SillyTavern/data` 和 `config.yaml` 等重要内容备份到 Termux 以外的位置。备份可能包含 API 密钥，请妥善保管。
 
-开发测试可在装有 Bash、Git、Node.js 20+、npm 和 flock 的 Linux 环境执行 `bash android/test.sh`。测试使用本地模拟仓库和临时目录，不下载真实酒馆，也不验证 Android 的浏览器跳转。
+开发测试可在装有 Bash、Git、Node.js 20+、npm 和 flock 的 Linux 环境执行 `bash android/test.sh`。测试使用本地模拟仓库和临时目录，模拟浏览器唤起与 MT 有无安装，检查引导页退出、重复启动和原有数据保留。不会下载真实酒馆。安卓系统的跳转和目录授权需要真机验证。

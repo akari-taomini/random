@@ -7,7 +7,7 @@ say() { printf '\n🍑 %s\n' "$*"; }
 fail() { printf '\n[已停止] %s\n' "$*" >&2; exit 1; }
 usage() {
     printf '%s\n' '启动    打开酒馆' '更新    更新官方稳定版并启动' \
-        '修复    重新检查安装依赖并启动' 'Ctrl+C  在酒馆所在的终端停止服务'
+        '修复    重新检查安装依赖并启动' '启动 引导    启动并重看 MT 授权步骤' 'Ctrl+C  在酒馆所在的终端停止服务'
 }
 case ${0##*/} in
     更新) mode=update ;;
@@ -15,6 +15,7 @@ case ${0##*/} in
     *) mode=start ;;
 esac
 case ${1:-} in
+    引导) [[ $mode == start ]] || { usage; exit 2; }; mode=guide; shift ;;
     帮助|help|-h|--help) usage; exit 0 ;;
     '') ;;
     *) usage; exit 2 ;;
@@ -171,4 +172,103 @@ fi
 say '4/4  正在启动酒馆，请保持 Termux 运行'
 printf '%s\n' '如果没有自动跳转，等启动完成后打开 http://127.0.0.1:8000' \
     '按 Ctrl+C 停止。下次输入「启动」打开酒馆，输入「更新」升级酒馆。'
-exec node server.js --listen=false --port=8000 --browserLaunchEnabled=true --browserLaunchHostname=127.0.0.1
+# The guide never reads or shares the user's files. It only opens a fixed app.
+# Close the inherited lock fd so the guide cannot keep the tavern locked.
+browser=true
+if [[ ( ! -f .git/mt-guide-seen || $mode == guide ) ]] && command -v termux-open-url >/dev/null; then
+    browser=false
+    node --input-type=commonjs - "$$" 9>&- <<'GUIDE_JS' &
+const http = require('node:http');
+const fs = require('node:fs');
+const {execFile} = require('node:child_process');
+const {randomBytes} = require('node:crypto');
+const parent = Number(process.argv[2]);
+const home = 'http://127.0.0.1:8000';
+const route = '/' + randomBytes(18).toString('hex');
+const uid = /^\d+$/.test(process.env.TERMUX__USER_ID) ? process.env.TERMUX__USER_ID : '0';
+const run = (cmd, args, done) => execFile(cmd, args, {timeout:6000}, (err,out,stderr) =>
+    done(!err && !/error:|exception|unable to resolve|does not exist/i.test(out + stderr)));
+const page = `<!doctype html>
+<html lang="zh-CN"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>酒馆已就绪</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f5f3ee;color:#233a38;font:16px/1.6 system-ui,sans-serif}
+main{width:min(100%,460px);margin:auto;padding:clamp(18px,5vh,60px) 20px 24px}
+header{display:flex;align-items:center;gap:10px}svg{width:39px;height:42px}
+h1,h2,p{margin:0}h1{font-size:25px;letter-spacing:.05em}h2{font-size:18px}
+p,footer{font-size:14px;color:#536562}p{margin:7px 0 15px}
+a,button{display:block;text-align:center;background:#234f48;border:1px solid #234f48;
+color:white;width:100%;padding:12px;border-radius:13px;text-decoration:none;font:600 16px/1.5 system-ui}
+section{margin:22px 0 14px;background:#fffefa;padding:18px;border:1px solid #deded6;border-radius:20px}
+button{background:transparent;color:#234f48;cursor:pointer}button:disabled{opacity:.65}
+ol{padding-left:1.4em;margin:12px 0 15px}li{margin:8px 0;font-size:15px}
+li::marker{color:#9b553f;font-weight:bold}footer{text-align:center}
+#hint:not(:empty){margin-top:12px;color:#82402e;font-size:14px}
+</style>
+<main>
+<header><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#428273" d="M22 14Q12 13 10 3Q23 1 26 12Q31 1 42 5Q37 14 24 15"/><path fill="#f3ad94" d="M24 14C5 6-6 32 24 45C54 33 43 5 24 14"/><path fill="none" stroke="#b96650" stroke-width="2" stroke-linecap="round" d="M24 14Q34 24 26 35"/></svg><h1>酒馆已就绪</h1></header>
+<p>保留 Termux 在后台运行。下次打开 Termux，输入「启动」就行。</p>
+<a href="http://127.0.0.1:8000/" id="go">进入酒馆</a>
+<section><h2>想用 MT 管理酒馆文件？</h2>
+<p>只聊天可以跳过。授权后，MT 能读写所选目录里的聊天记录和密钥，请只选酒馆文件夹。</p>
+<ol><li>在 MT 左上角点 <b>☰</b>，再点侧栏右上角的 <b>⋮</b>，选「添加本地存储」。</li>
+<li>在系统文件选择器点 <b>☰</b>，选 <b>Termux</b>，进入 <b>SillyTavern</b>。</li>
+<li>点「使用此文件夹」或「选择」，点「允许」，再切回本页进入酒馆。</li></ol>
+<button id="mt">打开 MT 管理器</button><div role="status" id="hint"></div></section>
+<footer>这份引导只在首次显示。重看请用「启动 引导」。</footer></main>
+<script>
+const mt=document.querySelector('#mt'), hint=document.querySelector('#hint');
+mt.onclick=async()=>{
+ mt.disabled=true;
+ hint.textContent='如果没有跳转，请手动打开 MT 管理器，按上面三步操作。';
+ try{
+   const result=await fetch(location.pathname+'/mt',{method:'POST',headers:{'X-Guide':'1'}});
+   if(!result.ok) throw Error();
+ }catch{hint.textContent='未能打开 MT。可以从手机桌面打开，也可以直接进入酒馆。'}
+ finally{mt.disabled=false}
+};
+document.querySelector('#go').onclick=()=>{fetch(location.pathname+'/done',{method:'POST',headers:{'X-Guide':'1'},keepalive:true}).catch(()=>{})};
+</script></html>`;
+let origin, busy=false;
+const guide = http.createServer((req,res)=>{
+    res.setHeader('Cache-Control','no-store');
+    res.setHeader('Referrer-Policy','no-referrer');
+    res.setHeader('Content-Security-Policy',"default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'");
+    const end=code=>{res.writeHead(code);res.end()};
+    if ('http://'+req.headers.host!==origin) return end(403);
+    if(req.method==='GET' && req.url===route){
+        res.setHeader('Content-Type','text/html; charset=utf-8');
+        res.end(page);
+        try{fs.writeFileSync('.git/mt-guide-seen','1',{flag:'wx'})}catch{}
+        return;
+    }
+    if(req.method!=='POST'||req.headers.origin!==origin||req.headers['x-guide']!=='1') return end(403);
+    if(req.url===route+'/done'){end(204);setTimeout(()=>process.exit(0),250);return}
+    if(req.url!==route+'/mt'||busy) return end(404);
+    busy=true;
+    run('am',['start','--user',uid,'-a','android.intent.action.MAIN','-c','android.intent.category.LAUNCHER','-p','bin.mt.plus'],
+        ok=>{busy=false;end(ok?204:503)});
+});
+function open(url) {
+    console.log('浏览器没有自动打开时，请访问 '+url);
+    run('termux-open-url',[url],ok=>{if(!ok) console.log('请点击上方链接。')});
+}
+guide.on('error',()=>{ open(home); setTimeout(()=>process.exit(0),7000) });
+setInterval(()=>{if(process.ppid!==parent)process.exit(0)},1000);
+setTimeout(()=>process.exit(0),15*60*1000);
+function waitForTavern(){
+    const req=http.get(home+'/',{agent:false,timeout:2500},resp=>{
+        resp.resume();
+        guide.listen(0,'127.0.0.1',()=>{
+            origin='http://127.0.0.1:'+guide.address().port;
+            console.log('首次引导仅本机可用，15 分钟后关闭。酒馆会继续运行。');
+            open(origin+route);
+        });
+    });
+    req.on('timeout',()=>req.destroy());
+    req.on('error',()=>setTimeout(waitForTavern,600));
+}
+waitForTavern();
+GUIDE_JS
+fi
+exec node server.js --listen=false --port=8000 --browserLaunchEnabled="$browser" --browserLaunchHostname=127.0.0.1
