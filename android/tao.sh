@@ -175,7 +175,7 @@ printf '%s\n' '如果没有自动跳转，等启动完成后打开 http://127.0.
 # The guide never reads or shares the user's files. It only opens a fixed app.
 # Close the inherited lock fd so the guide cannot keep the tavern locked.
 browser=true
-if [[ ( ! -f .git/mt-guide-seen || $mode == guide ) ]] && command -v termux-open-url >/dev/null; then
+if [[ ( ! -f .git/mt-guide-v2-seen || $mode == guide ) ]] && command -v termux-open-url >/dev/null; then
     browser=false
     node --input-type=commonjs - "$$" 9>&- <<'GUIDE_JS' &
 const http = require('node:http');
@@ -197,34 +197,52 @@ main{width:min(100%,460px);margin:auto;padding:clamp(18px,5vh,60px) 20px 24px}
 header{display:flex;align-items:center;gap:10px}svg{width:39px;height:42px}
 h1,h2,p{margin:0}h1{font-size:25px;letter-spacing:.05em}h2{font-size:18px}
 p,footer{font-size:14px;color:#536562}p{margin:7px 0 15px}
-a,button{display:block;text-align:center;background:#234f48;border:1px solid #234f48;
+#go,button{display:block;text-align:center;background:#234f48;border:1px solid #234f48;
 color:white;width:100%;padding:12px;border-radius:13px;text-decoration:none;font:600 16px/1.5 system-ui}
 section{margin:22px 0 14px;background:#fffefa;padding:18px;border:1px solid #deded6;border-radius:20px}
 button{background:transparent;color:#234f48;cursor:pointer}button:disabled{opacity:.65}
 ol{padding-left:1.4em;margin:12px 0 15px}li{margin:8px 0;font-size:15px}
 li::marker{color:#9b553f;font-weight:bold}footer{text-align:center}
+#download{display:block;text-align:center;padding:10px 0;color:#265d54;font-size:15px;text-underline-offset:4px}
+details{border-top:1px solid #e2e6df;font-size:15px;overflow-wrap:anywhere}
+summary{padding:12px 0;cursor:pointer;font-weight:600}
+details p{margin:0 0 12px}details ol{margin-top:0}
+.warn{color:#85432e}section{padding-bottom:8px}
 #hint:not(:empty){margin-top:12px;color:#82402e;font-size:14px}
 </style>
 <main>
 <header><svg viewBox="0 0 48 48" aria-hidden="true"><path fill="#428273" d="M22 14Q12 13 10 3Q23 1 26 12Q31 1 42 5Q37 14 24 15"/><path fill="#f3ad94" d="M24 14C5 6-6 32 24 45C54 33 43 5 24 14"/><path fill="none" stroke="#b96650" stroke-width="2" stroke-linecap="round" d="M24 14Q34 24 26 35"/></svg><h1>酒馆已就绪</h1></header>
 <p>保留 Termux 在后台运行。下次打开 Termux，输入「启动」就行。</p>
 <a href="http://127.0.0.1:8000/" id="go">进入酒馆</a>
-<section><h2>想用 MT 管理酒馆文件？</h2>
-<p>只聊天可以跳过。授权后，MT 能读写所选目录里的聊天记录和密钥，请只选酒馆文件夹。</p>
+<section><h2>MT 管理器能做什么？</h2>
+<p>用它可以查看酒馆文件、修改配置，或备份整个 <b>data</b> 文件夹，换手机时带走角色卡、聊天记录、世界书和预设。只想聊天，直接点上方「进入酒馆」就好。</p>
+<p class="warn"><b>卸载或清除 Termux 数据前，记得先备份。</b> 安装 MT 不会自动备份。</p>
+<button id="mt">打开 MT 管理器</button>
+<div role="status" id="hint"></div>
+<a id="download" href="https://mt.cc/download/" target="_blank" rel="noopener noreferrer">还没安装？去 MT 官网下载 ↗</a>
+<details open><summary>第一次用，怎么找到酒馆？</summary>
 <ol><li>在 MT 左上角点 <b>☰</b>，再点侧栏右上角的 <b>⋮</b>，选「添加本地存储」。</li>
 <li>在系统文件选择器点 <b>☰</b>，选 <b>Termux</b>，进入 <b>SillyTavern</b>。</li>
-<li>点「使用此文件夹」或「选择」，点「允许」，再切回本页进入酒馆。</li></ol>
-<button id="mt">打开 MT 管理器</button><div role="status" id="hint"></div></section>
+<li>点「使用此文件夹」或「选择」，再点「允许」。切回本页即可进入酒馆。</li></ol>
+<p>MT 能读写所选文件夹，请只选 SillyTavern。</p></details>
+<details><summary>怎么备份 data 和换机恢复？</summary>
+<p class="warn">备份可能含私聊和 API 密钥，请加密保存，别把整包发给别人。</p>
+<ol><li>回到运行酒馆的 Termux 窗口，按 <b>Ctrl+C</b> 停止酒馆。</li>
+<li>在 MT 一侧打开 <b>SillyTavern</b>，另一侧在手机内部存储的 <b>Documents</b> 下新建带日期的备份文件夹。</li>
+<li>长按整个 <b>data</b> 文件夹，选「复制」到备份文件夹。不要剪切。若改过服务器配置，另存一份 <b>config.yaml</b>。</li>
+<li>打开副本，检查账号文件夹、角色卡和聊天记录是否齐全。换机或重置手机前，再把备份转到自己能访问的另一台设备。</li></ol>
+<p><b>恢复时</b>，在新手机装好酒馆并停止运行。先把新机原有的 data 改名留存，再将备份里的 data 整个复制到 SillyTavern 下。默认路径应为 <b>SillyTavern/data/default-user</b>，避免套成 data/data。输入「启动」核对记录。</p>
+</details></section>
 <footer>这份引导只在首次显示。重看请用「启动 引导」。</footer></main>
 <script>
 const mt=document.querySelector('#mt'), hint=document.querySelector('#hint');
 mt.onclick=async()=>{
  mt.disabled=true;
- hint.textContent='如果没有跳转，请手动打开 MT 管理器，按上面三步操作。';
+ hint.textContent='没有跳转？请从桌面打开 MT，或点下方链接下载正式版。';
  try{
    const result=await fetch(location.pathname+'/mt',{method:'POST',headers:{'X-Guide':'1'}});
    if(!result.ok) throw Error();
- }catch{hint.textContent='未能打开 MT。可以从手机桌面打开，也可以直接进入酒馆。'}
+ }catch{hint.textContent='未能打开 MT。已安装请从桌面打开，未安装可点下方链接下载正式版。也可以直接进入酒馆。'}
  finally{mt.disabled=false}
 };
 document.querySelector('#go').onclick=()=>{fetch(location.pathname+'/done',{method:'POST',headers:{'X-Guide':'1'},keepalive:true}).catch(()=>{})};
@@ -239,7 +257,7 @@ const guide = http.createServer((req,res)=>{
     if(req.method==='GET' && req.url===route){
         res.setHeader('Content-Type','text/html; charset=utf-8');
         res.end(page);
-        try{fs.writeFileSync('.git/mt-guide-seen','1',{flag:'wx'})}catch{}
+        try{fs.writeFileSync('.git/mt-guide-v2-seen','1',{flag:'wx'})}catch{}
         return;
     }
     if(req.method!=='POST'||req.headers.origin!==origin||req.headers['x-guide']!=='1') return end(403);

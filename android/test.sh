@@ -169,10 +169,18 @@ start_guide(){
   origin=${url%/*}
 }
 stop_guide(){ kill "$pid"; wait "$pid" || :; }
+# The previous guide should not hide the new download link on upgrade.
+touch "$app/.git/mt-guide-seen"
 start_guide
 curl -fsS "$url" > "$root/page"
 grep -q '打开 MT 管理器' "$root/page"
-[[ -f "$app/.git/mt-guide-seen" ]]
+grep -Fq 'href="https://mt.cc/download/" target="_blank" rel="noopener noreferrer"' "$root/page"
+grep -Fq 'href="http://127.0.0.1:8000/" id="go"' "$root/page"
+grep -Fq '怎么备份 data 和换机恢复' "$root/page"
+grep -Fq 'SillyTavern/data/default-user' "$root/page"
+grep -Fq 'API 密钥' "$root/page"
+grep -Fq '不会自动备份' "$root/page"
+[[ -f "$app/.git/mt-guide-v2-seen" ]]
 [[ $(curl -s -w '%{http_code}' -o /dev/null -X POST "$url/mt") == 403 ]]
 [[ ! -e "$HOME/am-log" ]]
 post(){ curl -s -w '%{http_code}' -o /dev/null -H "Origin: $origin" -H 'X-Guide: 1' -X POST "$url/$1"; }
