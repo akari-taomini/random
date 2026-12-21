@@ -6,15 +6,20 @@ umask 077
 say() { printf '\n🍑 %s\n' "$*"; }
 fail() { printf '\n[已停止] %s\n' "$*" >&2; exit 1; }
 usage() {
-    printf '%s\n' 'tao         启动酒馆' 'tao update  更新官方稳定版并启动' \
-        'tao repair  重新检查安装依赖并启动' 'Ctrl+C      在酒馆所在的终端停止服务'
+    printf '%s\n' '启动    打开酒馆' '更新    更新官方稳定版并启动' \
+        '修复    重新检查安装依赖并启动' 'Ctrl+C  在酒馆所在的终端停止服务'
 }
-case ${1:-start} in
-    help|-h|--help) usage; exit 0 ;;
-    start|update|repair) mode=${1:-start} ;;
+case ${0##*/} in
+    更新) mode=update ;;
+    修复) mode=repair ;;
+    *) mode=start ;;
+esac
+case ${1:-} in
+    帮助|help|-h|--help) usage; exit 0 ;;
+    '') ;;
     *) usage; exit 2 ;;
 esac
-(( $# <= 1 )) || { usage; exit 2; }
+(( $# == 0 )) || { usage; exit 2; }
 [[ ${PREFIX:-} == */com.termux/files/usr && -x "$PREFIX/bin/bash" ]] && command -v pkg >/dev/null ||
     fail '请在安卓手机的 Termux 中运行。'
 [[ -d "$HOME" && "$HOME" != / ]] || fail '找不到 Termux 主目录。'
@@ -22,7 +27,7 @@ script=$(realpath -- "$0")
 cd "$HOME"
 repo=https://github.com/SillyTavern/SillyTavern.git
 app="$HOME/SillyTavern"
-launcher="$PREFIX/bin/tao"
+launcher="$PREFIX/bin/启动"
 stamp="$app/.git/tao-st"
 stage=''
 temp_bin=''
@@ -44,21 +49,33 @@ managed() {
 if [[ -e "$app" || -L "$app" ]]; then
     managed || fail '发现已有 ~/SillyTavern，已保留原目录。请用原来的方式启动，无需重装。'
 elif [[ $mode != start ]]; then
-    fail '未找到酒馆。请先运行 tao 安装。'
+    fail '未找到酒馆。请先输入「启动」完成安装。'
 fi
 
-# Save a retryable command before the first network request.
-if [[ -e "$launcher" || -L "$launcher" ]]; then
-    [[ -f "$launcher" && ! -L "$launcher" ]] && grep -Fxq '# tao-st | 桃mini · 安卓酒馆' "$launcher" ||
-        fail '已有同名 tao 命令，已停止以免覆盖。'
-fi
+# Install the Chinese commands without changing shell startup files.
+# Leave any existing legacy launcher in place for old shortcuts.
 if [[ ! "$script" -ef "$launcher" ]]; then
+    if [[ -e "$launcher" || -L "$launcher" ]]; then
+        [[ -f "$launcher" && ! -L "$launcher" ]] && grep -Fxq '# tao-st | 桃mini · 安卓酒馆' "$launcher" ||
+            fail '已有同名命令「启动」，已停止以免覆盖。'
+    fi
+    for name in 更新 修复; do
+        target="$PREFIX/bin/$name"
+        if [[ -e "$target" || -L "$target" ]]; then
+            [[ -L "$target" && $(readlink -- "$target") == 启动 ]] ||
+                fail "已有同名命令「$name」，已停止以免覆盖。"
+        fi
+    done
     temp_bin=$(mktemp "$PREFIX/bin/.tao.XXXXXXXX")
     { printf '#!%s/bin/bash\n' "$PREFIX"; tail -n +2 -- "$script"; } > "$temp_bin"
     chmod 700 "$temp_bin"
     mv -fT -- "$temp_bin" "$launcher"
     temp_bin=''
-    say '快捷命令已就绪。下次启动或下载中断后，输入 tao 回车即可。'
+    for name in 更新 修复; do
+        target="$PREFIX/bin/$name"
+        if [[ ! -L "$target" ]]; then ln -sT -- 启动 "$target"; fi
+    done
+    say '快捷命令已就绪。下次打开酒馆或下载中断后，输入「启动」回车即可。'
 fi
 
 say '1/4  检查手机运行环境'
@@ -76,7 +93,7 @@ if ! managed || ! runtime_ok >/dev/null 2>&1; then
         opts=(--noconfirm)
     fi
     DEBIAN_FRONTEND=noninteractive pkg upgrade "${opts[@]}" ||
-        fail 'Termux 升级失败，已暂停安装。请检查上方报错，运行 pkg upgrade 成功后再输入 tao。'
+        fail 'Termux 升级失败，已暂停安装。请检查上方报错，运行 pkg upgrade 成功后再输入「启动」。'
     hash -r
     packages=()
     git --version >/dev/null 2>&1 || packages+=(git)
@@ -93,15 +110,15 @@ if ! managed || ! runtime_ok >/dev/null 2>&1; then
     if needs_esbuild; then packages+=(esbuild); fi
     if (( ${#packages[@]} )); then
         DEBIAN_FRONTEND=noninteractive pkg install "${opts[@]}" openssl "${packages[@]}" ||
-            fail 'Termux 软件包安装失败。检查网络，或运行 termux-change-repo 换源后再输入 tao。'
+            fail 'Termux 软件包安装失败。检查网络，或运行 termux-change-repo 换源后再输入「启动」。'
         hash -r
     fi
 fi
 # Include the native loader's stderr in the final diagnostic.
-node --version || fail 'Node.js 无法运行。若上方提示缺少 libcrypto 或 libssl，请运行 pkg upgrade && pkg reinstall openssl && tao。'
+node --version || fail 'Node.js 无法运行。若上方提示缺少 libcrypto 或 libssl，请运行 pkg upgrade && pkg reinstall openssl && 启动。'
 node_ok || fail '酒馆需要 Node.js 20 或更高版本，请检查上面的版本号。'
-npm --version || fail 'npm 无法运行，请查看上方报错。可尝试 pkg reinstall npm && tao。'
-git --version || fail 'Git 无法运行，请查看上方报错。可尝试 pkg upgrade && pkg reinstall git && tao。'
+npm --version || fail 'npm 无法运行，请查看上方报错。可尝试 pkg reinstall npm && 启动。'
+git --version || fail 'Git 无法运行，请查看上方报错。可尝试 pkg upgrade && pkg reinstall git && 启动。'
 node -e 'const s=require("net").createServer(); s.once("error",()=>process.exit(1)); s.listen(8000,"127.0.0.1",()=>s.close())' ||
     fail '无法使用端口 8000。若酒馆已启动，请在浏览器打开 http://127.0.0.1:8000 。'
 
@@ -115,10 +132,10 @@ if ! managed; then
         say '首次下载失败，正在用 HTTP/1.1 重试'
         src="$stage/retry"
         git -c http.version=HTTP/1.1 clone "${clone_args[@]}" "$src" ||
-            fail '下载失败。请检查 Termux 能否访问 GitHub，网络恢复后输入 tao。'
+            fail '下载失败。请检查 Termux 能否访问 GitHub，网络恢复后输入「启动」。'
     fi
     [[ -f "$src/server.js" && -f "$src/package.json" && -d "$src/.git" ]] ||
-        fail '下载的仓库不完整，请重新运行 tao。'
+        fail '下载的仓库不完整，请重新运行「启动」。'
     printf '%s\n' "$repo" > "$src/.git/tao-st"
     mv -nT -- "$src" "$app"
     [[ ! -e "$src" ]] || fail '安装目录已被占用，未覆盖。'
@@ -131,7 +148,7 @@ if [[ $mode == update ]]; then
     [[ $(git remote get-url origin) == "$repo" && $(git branch --show-current) == release ]] ||
         fail '仓库来源或分支已改变，请手动管理更新。'
     git diff --quiet && git diff --cached --quiet ||
-        fail '有本地修改，已取消更新。保留修改并输入 tao 可继续启动。'
+        fail '有本地修改，已取消更新。保留修改并输入「启动」可继续启动。'
     git fetch --no-tags origin release && git merge --ff-only FETCH_HEAD ||
         fail '更新未完成。请检查网络及分支状态，不会强制重置。'
 fi
@@ -146,12 +163,12 @@ if [[ $mode == repair || ! -d node_modules/express || ! -f $deps || $(<"$deps") 
     rm -f -- "$deps"
     say '正在安装依赖，首次可能需要几分钟，请留在 Termux'
     npm install --no-save --no-audit --no-fund --loglevel=error --no-progress --omit=dev --ignore-scripts ||
-        fail '依赖安装失败。请检查 npm 网络和手机剩余空间，再输入 tao repair。'
-    [[ -d node_modules/express ]] || fail '依赖未装齐，请输入 tao repair 重试。'
+        fail '依赖安装失败。请检查 npm 网络和手机剩余空间，再输入「修复」。'
+    [[ -d node_modules/express ]] || fail '依赖未装齐，请输入「修复」 重试。'
     printf '%s\n' "$signature" > "$deps"
 fi
 
 say '4/4  正在启动酒馆，请保持 Termux 运行'
 printf '%s\n' '如果没有自动跳转，等启动完成后打开 http://127.0.0.1:8000' \
-    '按 Ctrl+C 停止。下次输入 tao 启动，输入 tao update 更新。'
+    '按 Ctrl+C 停止。下次输入「启动」打开酒馆，输入「更新」升级酒馆。'
 exec node server.js --listen=false --port=8000 --browserLaunchEnabled=true --browserLaunchHostname=127.0.0.1

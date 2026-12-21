@@ -79,62 +79,74 @@ export app="$HOME/SillyTavern"
 reject() { if "$@" > "$root/log" 2>&1; then echo "Unexpected success $*"; cat "$root/log"; exit 1; fi; grep -F "$expected" "$root/log"; }
 mkdir "$app"; touch "$app/keep"
 expected=已保留 reject bash "$script"
-test -f "$app/keep" && test ! -e "$b/tao" || exit 1
+test -f "$app/keep" && test ! -e "$b/启动" || exit 1
 mv "$app" "$HOME/old"
-echo test > "$b/tao"
+echo test > "$b/启动"
 expected=同名 reject bash "$script"
-grep test "$b/tao"; rm "$b/tao"
+grep test "$b/启动"; rm "$b/启动"
+echo other > "$b/更新"
+expected=同名 reject bash "$script"
+grep other "$b/更新"; rm "$b/更新"
+[[ ! -e "$b/启动" ]]
 expected=升级失败 reject env FAIL_UPGRADE=1 bash "$script"
 [[ ! -e "$HOME/ready" && ! -e "$HOME/clones" ]]
-expected=libcrypto.so.4 reject env BROKEN_SSL=1 tao
+expected=libcrypto.so.4 reject env BROKEN_SSL=1 启动
 grep -F 'Node.js 无法运行' "$root/log"
 [[ ! -e "$HOME/clones" ]]
 touch "$HOME/oldssl"
-expected=下载失败 reject env FAIL_CLONE=1 tao
+expected=下载失败 reject env FAIL_CLONE=1 启动
 [[ ! -e "$HOME/oldssl" ]]
 grep -q '^upgrade -y --no-remove -o Dpkg::Options::=--force-confold' "$HOME/pkg"
 grep -q '^install .* openssl git nodejs-lts npm esbuild' "$HOME/pkg"
-test ! -e "$app" && test -x "$b/tao" || exit 1
+test ! -e "$app" && test -x "$b/启动" || exit 1
+[[ ! -e "$b/tao" && -x "$b/更新" && -x "$b/修复" ]]
+启动 帮助 | grep '更新'
 cat "$HOME/pkg"
 grep -q 'git nodejs-lts npm esbuild' "$HOME/pkg"
-expected=依赖安装失败 reject env HTTP1=1 FAIL_NPM=1 tao
+expected=依赖安装失败 reject env HTTP1=1 FAIL_NPM=1 启动
 test -e "$app/.git/tao-st" && test ! -e "$HOME/started" || exit 1
-tao
+启动
 grep -q -- '--listen=false --port=8000 --browserLaunchEnabled=true --browserLaunchHostname=127.0.0.1' "$HOME/started"
 mkdir "$app/data"; echo keep > "$app/data/myfile"
 echo test > "$app/config.yaml"
+# Simulate a user who installed before the command rename.
+mv "$b/启动" "$b/tao"
+rm "$b/更新" "$b/修复"
 before=$(wc -l < "$HOME/pkg")
 FAIL_NPM=1 FAIL_UPGRADE=1 bash "$script"
 [[ $(wc -l < "$HOME/pkg") == "$before" ]]
+[[ -x "$b/tao" && -x "$b/启动" && -x "$b/更新" && -x "$b/修复" ]]
+grep keep "$app/data/myfile"
+grep test "$app/config.yaml"
 [[ $(wc -l < "$HOME/installs") == 2 ]]
 touch "$HOME/oldssl"
-tao repair
+修复
 [[ ! -e "$HOME/oldssl" ]]
 [[ $(wc -l < "$HOME/pkg") == $((before+1)) ]]
 [[ $(wc -l < "$HOME/installs") == 3 ]]
 echo hello > version; commit_fixture
-tao update
+更新
 grep hello "$app/version"
 grep keep "$app/data/myfile"
 grep test "$app/config.yaml"
 echo changed > "$app/version"
-expected=本地修改 reject tao update
+expected=本地修改 reject 更新
 grep changed "$app/version"
-HOLD=1 tao > "$root/holding" 2>&1 &
+HOLD=1 启动 > "$root/holding" 2>&1 &
 pid=$!
 for n in {1..100}; do
   [[ $(wc -l < "$HOME/started") == 5 ]] && break
   sleep .1
 done
 [[ $(wc -l < "$HOME/started") == 5 ]]
-expected=正在运行 reject tao
+expected=正在运行 reject 启动
 kill "$pid"; wait "$pid" || :
 "$real_node" -e 'require("net").createServer().listen(8000,"127.0.0.1",()=>console.log("up"))' > "$root/port" &
 pid=$!
 for n in {1..30}; do grep -q up "$root/port" && break; sleep .1; done
-expected='端口 8000' reject tao
+expected='端口 8000' reject 启动
 kill "$pid"; wait "$pid" || :
 mv "$app" "$HOME/moved"
 ln -s "$HOME/moved" "$app"
-expected=已保留 reject tao
+expected=已保留 reject 启动
 printf 'Fixture tests passed\n'
