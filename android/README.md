@@ -4,6 +4,8 @@
 
 ## 第一次安装
 
+首次安装和运行环境损坏时，脚本会先升级 Termux 内的全部软件包，再补齐依赖。使用默认软件包管理器时会保留已有配置，遇到需要卸载软件包的升级会停下。已有其他项目时请先备份重要内容。日常启动检查正常时会跳过这一步。
+
 1. 从 [F-Droid](https://f-droid.org/packages/com.termux/) 或 [Termux 官方发布页](https://github.com/termux/termux-app/releases) 下载并安装 Termux。
 2. 打开 Termux，等初始化完成，长按屏幕粘贴下面**一整行**，按回车。下载期间请留在 Termux。
 
@@ -26,7 +28,8 @@ f=$(mktemp) && curl -fL --retry 2 https://raw.githubusercontent.com/akari-taomin
 
 ## 遇到问题
 
-- **一开始 curl 就报错**　确认 Termux 可以访问 raw.githubusercontent.com，再粘贴整行安装命令。若提示找不到 curl，先执行 `pkg install curl`。
+- **旧版安装卡在第 1 步，出现 `libcrypto.so.4` 或 `CANNOT LINK EXECUTABLE`**　如果已提示「快捷命令已就绪」，在 Termux 执行 `pkg upgrade -y -o Dpkg::Options::=--force-confold && tao`，升级后继续安装。若连 `pkg` 都因 curl 缺库无法运行，在默认 apt 环境下试 `apt update && apt full-upgrade && tao`。旧版的 `tao` 不会自动更新，要换新版启动器可重新粘贴首次安装命令。
+- **一开始 curl 就报错**　确认 Termux 可以访问 raw.githubusercontent.com，再粘贴整行安装命令。若提示找不到 curl，先执行 `apt update && apt full-upgrade && apt install curl`。
 - **安装时网络断开**　看到「快捷命令已就绪」后，恢复网络再输入 `tao` 即可重试。若 Termux 软件源不可用，输入 `termux-change-repo` 选择可用的镜像。
 - **提示已有酒馆**　脚本只管理自己安装的目录。原来装过酒馆的请沿用原启动方式，不要删除已有目录。
 - **浏览器打不开**　确认 Termux 还在运行，查看终端最下面的报错。如果提示 8000 被占用，先检查其他终端是否已启动酒馆。

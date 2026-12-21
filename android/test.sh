@@ -25,11 +25,25 @@ commit_fixture
 cat > "$b/pkg" <<'EOF'
 #!/bin/bash
 echo "$*" >> "$HOME/pkg"
-if [[ $1 == install ]]; then touch "$HOME/ready"; fi
+if [[ $1 == upgrade ]]; then
+  test -z "${FAIL_UPGRADE:-}" || exit 33
+  touch "$HOME/updated"
+  rm -f "$HOME/oldssl"
+elif [[ $1 == install ]]; then
+  test -f "$HOME/updated" || exit 34
+  touch "$HOME/ready"
+  ln -sf /bin/true "$PREFIX/bin/esbuild"
+else
+  exit 35
+fi
 EOF
 cat > "$b/node" <<'EOF'
 #!/bin/bash
 test -f "$HOME/ready" || exit 127
+if [[ -e "$HOME/oldssl" || -n ${BROKEN_SSL:-} ]]; then
+  echo 'CANNOT LINK EXECUTABLE "node": library "libcrypto.so.4" not found' >&2
+  exit 1
+fi
 exec "$real_node" "$@"
 EOF
 cat > "$b/git" <<'EOF'
@@ -70,7 +84,16 @@ mv "$app" "$HOME/old"
 echo test > "$b/tao"
 expected=同名 reject bash "$script"
 grep test "$b/tao"; rm "$b/tao"
-expected=下载失败 reject env FAIL_CLONE=1 bash "$script"
+expected=升级失败 reject env FAIL_UPGRADE=1 bash "$script"
+[[ ! -e "$HOME/ready" && ! -e "$HOME/clones" ]]
+expected=libcrypto.so.4 reject env BROKEN_SSL=1 tao
+grep -F 'Node.js 无法运行' "$root/log"
+[[ ! -e "$HOME/clones" ]]
+touch "$HOME/oldssl"
+expected=下载失败 reject env FAIL_CLONE=1 tao
+[[ ! -e "$HOME/oldssl" ]]
+grep -q '^upgrade -y --no-remove -o Dpkg::Options::=--force-confold' "$HOME/pkg"
+grep -q '^install .* openssl git nodejs-lts npm esbuild' "$HOME/pkg"
 test ! -e "$app" && test -x "$b/tao" || exit 1
 cat "$HOME/pkg"
 grep -q 'git nodejs-lts npm esbuild' "$HOME/pkg"
@@ -80,9 +103,14 @@ tao
 grep -q -- '--listen=false --port=8000 --browserLaunchEnabled=true --browserLaunchHostname=127.0.0.1' "$HOME/started"
 mkdir "$app/data"; echo keep > "$app/data/myfile"
 echo test > "$app/config.yaml"
-FAIL_NPM=1 bash "$script"
+before=$(wc -l < "$HOME/pkg")
+FAIL_NPM=1 FAIL_UPGRADE=1 bash "$script"
+[[ $(wc -l < "$HOME/pkg") == "$before" ]]
 [[ $(wc -l < "$HOME/installs") == 2 ]]
+touch "$HOME/oldssl"
 tao repair
+[[ ! -e "$HOME/oldssl" ]]
+[[ $(wc -l < "$HOME/pkg") == $((before+1)) ]]
 [[ $(wc -l < "$HOME/installs") == 3 ]]
 echo hello > version; commit_fixture
 tao update

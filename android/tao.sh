@@ -62,30 +62,46 @@ if [[ ! "$script" -ef "$launcher" ]]; then
 fi
 
 say '1/4  检查手机运行环境'
-packages=()
-git --version >/dev/null 2>&1 || packages+=(git)
-node_ok() { node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 20 ? 0 : 1)' >/dev/null 2>&1; }
-if ! node_ok; then
-    if dpkg-query -W -f='${Status}' nodejs 2>/dev/null | grep -q 'install ok installed'; then
-        packages+=(nodejs)
-    else
-        packages+=(nodejs-lts)
+node_ok() { node -e 'process.exit(Number(process.versions.node.split(".")[0]) >= 20 ? 0 : 1)'; }
+needs_esbuild() { [[ $(dpkg --print-architecture) == arm ]] && ! command -v esbuild >/dev/null; }
+runtime_ok() {
+    node_ok && npm --version && git --version && ! needs_esbuild
+}
+# Termux is rolling-release. Refreshing the index alone leaves old shared
+# libraries installed. Upgrade before adding packages, then recheck binaries.
+if ! managed || ! runtime_ok >/dev/null 2>&1; then
+    say '正在升级 Termux 软件包（含 OpenSSL），保留已有配置。请勿关闭窗口。'
+    opts=(-y --no-remove -o Dpkg::Options::=--force-confold)
+    if [[ ${TERMUX_APP_PACKAGE_MANAGER:-apt} == pacman ]]; then
+        opts=(--noconfirm)
     fi
-    packages+=(npm)
-elif ! npm --version >/dev/null 2>&1; then
-    packages+=(npm)
-fi
-if [[ $(dpkg --print-architecture) == arm ]] && ! command -v esbuild >/dev/null; then
-    packages+=(esbuild)
-fi
-if (( ${#packages[@]} )); then
-    export DEBIAN_FRONTEND=noninteractive
-    pkg update -y && pkg install -y "${packages[@]}" ||
-        fail 'Termux 软件包下载失败。检查网络，或运行 termux-change-repo 换源后再输入 tao。'
+    DEBIAN_FRONTEND=noninteractive pkg upgrade "${opts[@]}" ||
+        fail 'Termux 升级失败，已暂停安装。请检查上方报错，运行 pkg upgrade 成功后再输入 tao。'
     hash -r
+    packages=()
+    git --version >/dev/null 2>&1 || packages+=(git)
+    if ! node_ok >/dev/null 2>&1; then
+        if dpkg-query -W -f='${Status}' nodejs 2>/dev/null | grep -q 'install ok installed'; then
+            packages+=(nodejs)
+        else
+            packages+=(nodejs-lts)
+        fi
+        packages+=(npm)
+    elif ! npm --version >/dev/null 2>&1; then
+        packages+=(npm)
+    fi
+    if needs_esbuild; then packages+=(esbuild); fi
+    if (( ${#packages[@]} )); then
+        DEBIAN_FRONTEND=noninteractive pkg install "${opts[@]}" openssl "${packages[@]}" ||
+            fail 'Termux 软件包安装失败。检查网络，或运行 termux-change-repo 换源后再输入 tao。'
+        hash -r
+    fi
 fi
-node_ok && npm --version >/dev/null && git --version >/dev/null ||
-    fail '需要可用的 Node.js 20+、npm 和 Git。检查 Termux 软件包版本后再试。'
+# Include the native loader's stderr in the final diagnostic.
+node --version || fail 'Node.js 无法运行。若上方提示缺少 libcrypto 或 libssl，请运行 pkg upgrade && pkg reinstall openssl && tao。'
+node_ok || fail '酒馆需要 Node.js 20 或更高版本，请检查上面的版本号。'
+npm --version || fail 'npm 无法运行，请查看上方报错。可尝试 pkg reinstall npm && tao。'
+git --version || fail 'Git 无法运行，请查看上方报错。可尝试 pkg upgrade && pkg reinstall git && tao。'
 node -e 'const s=require("net").createServer(); s.once("error",()=>process.exit(1)); s.listen(8000,"127.0.0.1",()=>s.close())' ||
     fail '无法使用端口 8000。若酒馆已启动，请在浏览器打开 http://127.0.0.1:8000 。'
 
